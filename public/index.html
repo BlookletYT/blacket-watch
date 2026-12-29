@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blacket Watch</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.0.0/dist/model-viewer.min.js"></script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blacket Watch</title>
 <link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#2f2f2f;--pri:#1f1f1f;--sec:#3f3f3f;--ter:#0f0f0f;--mut:#a8a8a8;--head:DynaPuff,Quicksand,sans-serif;color-scheme:dark}
@@ -21,7 +21,7 @@ pre{white-space:pre-wrap;background:var(--ter);padding:10px;border-radius:8px;fo
 </style>
 <nav id="side"></nav><main><h1>Blacket Watch</h1><div id="status">Loading…</div>
 <div class="bar"><button id="s1" class="on">dev-build.blacket.org</button><button id="s2">dev.blacket.org</button></div>
-<div class="bar"><button id="v1" class="on">Changes</button><button id="v2">All files</button><input id="q" placeholder="Search files"><button id="go">Scan now</button></div>
+<div class="bar"><button id="v1" class="on">Changes</button><button id="v2">All files</button><input id="q" placeholder="Search files"><button id="deep">Search inside code</button><button id="go">Scan now</button></div>
 <div id="out"></div></main><dialog id="d"></dialog>
 <script>
 let data, view = 1, site = 1;
@@ -42,7 +42,31 @@ function media(path, url) {
   if (AUD.test(path)) return `<audio controls src="${esc(url)}"></audio>`;
   if (VID.test(path)) return `<video controls src="${esc(url)}"></video>`;
   if (FONT.test(path)) return `<style>@font-face{font-family:pv;src:url("${esc(url)}")}</style><p style="font:40px pv">Blacket Aa Bb 123</p>`;
+  if (/\.(glb|gltf)$/i.test(path)) return `<model-viewer src="${esc(url)}" camera-controls auto-rotate style="width:100%;height:50vh"></model-viewer>`;
+  if (/\.fbx$/i.test(path)) return `<canvas data-fbx="${esc(url)}" width="600" height="400" style="max-width:100%"></canvas>`;
   return '';
+}
+async function show3d() {
+  for (const c of document.querySelectorAll('canvas[data-fbx]:not([data-on])')) {
+    c.dataset.on = 1;
+    const T = await import('https://esm.sh/three@0.170.0');
+    const { FBXLoader } = await import('https://esm.sh/three@0.170.0/examples/jsm/loaders/FBXLoader.js');
+    const obj = await new FBXLoader().loadAsync(c.dataset.fbx);
+    const box = new T.Box3().setFromObject(obj), size = box.getSize(new T.Vector3()).length();
+    obj.position.sub(box.getCenter(new T.Vector3()));
+    obj.traverse(m => { if (m.isMesh) m.material = new T.MeshNormalMaterial({ side: T.DoubleSide }); });
+    const scene = new T.Scene(), group = new T.Group(), cam = new T.PerspectiveCamera(45, 1.5, size / 100, size * 10);
+    group.add(obj); scene.add(group); cam.position.z = size * 1.2;
+    const r = new T.WebGLRenderer({ canvas: c, alpha: true, antialias: true });
+    r.setAnimationLoop(t => { if (!c.isConnected || !$('#d').open) { r.setAnimationLoop(null); return r.dispose(); } group.rotation.y = t / 1500; r.render(scene, cam); });
+  }
+}
+// short excerpts around each match
+function finds(body, q) {
+  const low = body.toLowerCase(), out = [];
+  for (let i = low.indexOf(q); q && i >= 0 && out.length < 100; i = low.indexOf(q, i + q.length))
+    out.push(body.slice(Math.max(0, i - 80), i + q.length + 80).replace(/\s+/g, ' '));
+  return out;
 }
 function tile(f) {
   const img = IMG.test(f.path) && f.kind !== 'removed';
@@ -82,13 +106,18 @@ const minus = (a, b) => {
 };
 const raw = p => `https://raw.githubusercontent.com/${data.archive}/main/${p.split('/').map(encodeURIComponent).join('/')}`;
 const text = async u => { const r = await fetch(u); return r.ok ? r.text() : ''; };
-$('#out').onclick = async e => {
-  const t = e.target.closest('.t'); if (!t) return;
-  const f = shown[t.dataset.i];
+$('#out').onclick = e => {
+  const t = e.target.closest('.t');
+  if (t) openFile(shown[t.dataset.i]);
+};
+async function openFile(f, find = '') {
+  // 3D models are fetched through this site so the browser is allowed to load them
+  const src = /\.(glb|gltf|fbx)$/i.test(f.path) ? '/api/file?path=' + encodeURIComponent(f.path) : f.url;
   const index = await fetch(raw('index.json'), { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const versions = index[f.path] || [];
-  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(f.path)}</h3>${media(f.path, f.url)}<a style="color:#8cf" target="_blank" href="${esc(f.url)}">Open file</a>` +
+  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(f.path)}</h3>${media(f.path, src)}<a style="color:#8cf" target="_blank" href="${esc(f.url)}">Open file</a>` +
     (f.add ? `<p class="added">${f.adds} added</p><pre>${esc(f.add.join('\n'))}</pre><p class="removed">${f.dels} removed</p><pre>${esc(f.del.join('\n'))}</pre>` : '') +
+    (f.type === 'code' ? '<p><input id="fq" placeholder="Search this file"></p><div id="hits"></div>' : '') +
     `<h4>Saved versions</h4><div class="bar">${versions.map((v, i) => v.removed ? `<span class="removed">Removed ${new Date(v.at).toLocaleString()}</span>` : `<button data-v="${i}">v${v.v}, ${new Date(v.at).toLocaleString()}</button>`).join('') || 'None saved yet.'}</div><div id="ver"></div>`;
   $('#d').onclick = async ev => {
     const b = ev.target.closest('[data-v]'); if (!b) return;
@@ -102,9 +131,30 @@ $('#out').onclick = async e => {
       }
       out += `<p>Full file</p><pre>${esc(now.slice(0, 200000))}</pre>`;
     }
-    $('#ver').innerHTML = out;
+    $('#ver').innerHTML = out; show3d();
   };
-  $('#d').showModal();
+  if (!$('#d').open) $('#d').showModal();
+  show3d();
+  if (f.type !== 'code') return;
+  const body = await text('/api/state?body=' + encodeURIComponent(f.path)), box = $('#fq');
+  box.oninput = () => {
+    const hits = finds(body, box.value.toLowerCase());
+    $('#hits').innerHTML = box.value ? `<p>${hits.length}${hits.length === 100 ? '+' : ''} matches</p>${hits.length ? `<pre>${esc(hits.join('\n\n'))}</pre>` : ''}` : '';
+  };
+  box.value = find; box.oninput();
+}
+$('#deep').onclick = async () => {
+  const q = $('#q').value.trim();
+  if (q.length < 3) return $('#status').textContent = 'Type at least 3 characters in Search files first.';
+  $('#d').innerHTML = '<p>Searching…</p>'; $('#d').onclick = null; $('#d').showModal();
+  const j = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json().catch(() => ({ error: 'Search failed' }));
+  const list = (j.results || []).filter(here);
+  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(j.error || `"${q}" is in ${list.length} files`)}</h3>` +
+    list.map((r, i) => `<p><button data-r="${i}">${esc(r.path)}</button></p><pre>${esc(r.hits.join('\n\n'))}</pre>`).join('');
+  $('#d').onclick = e => {
+    const b = e.target.closest('[data-r]');
+    if (b) openFile(data.files.find(f => f.path === list[b.dataset.r].path), q);
+  };
 };
 for (const n of [1, 2]) $('#v' + n).onclick = () => { view = n; $('#v1').className = n === 1 ? 'on' : ''; $('#v2').className = n === 2 ? 'on' : ''; render(); };
 $('#q').oninput = render;
