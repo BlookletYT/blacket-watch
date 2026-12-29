@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blacket Watch</title>
+<link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#2f2f2f;--pri:#1f1f1f;--sec:#3f3f3f;--ter:#0f0f0f;--mut:#a8a8a8;--head:DynaPuff,Quicksand,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:600 15px/1.45 Quicksand,sans-serif}
+main{max-width:1180px;margin:auto;padding:24px 16px 80px}
+h1,h2{font-family:var(--head);margin:0;text-shadow:0 4px 0 rgba(0,0,0,.4)}h1{font-size:40px}h2{font-size:clamp(34px,7vw,72px)}
+h2 small{font:700 14px Quicksand;color:var(--mut);margin-left:16px;text-shadow:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 24px}
+input,button{font:inherit;color:#fff;background:var(--ter);border:2px solid var(--sec);border-radius:8px;padding:8px 14px}button{cursor:pointer;background:var(--sec)}button.on{border-color:#fff}
+section{background:var(--pri);border-radius:8px;box-shadow:inset 0 -7px rgba(0,0,0,.2);padding:18px 20px 24px;margin-bottom:24px}
+section>hr{border:0;height:8px;border-radius:4px;background:#4a4a4a;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.t{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;height:170px;padding:10px;background:#ffffff0d;box-shadow:inset 0 -4px rgba(0,0,0,.2);border:0;border-radius:8px;color:#fff;min-width:0}
+.t:hover{background:#ffffff1c}.pv{flex:1;min-height:0;display:flex;align-items:center;font:700 26px var(--head)}.pv img{max-width:100px;max-height:100px}
+.t b{width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;text-align:center}
+.badge{position:absolute;top:8px;right:8px;width:30px;height:30px;display:grid;place-items:center;font:700 22px var(--head)}.badge img{width:100%}
+.added{color:#3ddc3d}.removed{color:#ff4b4b}.changed{color:#ffae1a}
+dialog{width:min(900px,95vw);background:var(--pri);color:#fff;border:0;border-radius:8px;padding:20px;overflow-wrap:anywhere}dialog::backdrop{background:#000a}
+pre{white-space:pre-wrap;background:var(--ter);padding:10px;border-radius:8px;font-size:12px}
+</style>
+<main><h1>Blacket Watch</h1><div id="status">Loading…</div>
+<div class="bar"><button id="v1" class="on">Changes</button><button id="v2">All files</button><input id="q" placeholder="Search files"><input id="key" type="password" placeholder="Scan key"><button id="go">Scan now</button></div>
+<div id="out"></div></main><dialog id="d"></dialog>
+<script>
+let data, view = 1;
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const mark = { added: ['success.png', '+'], removed: ['error.png', '−'], changed: ['warning.png', '!'] };
+function badge(k) {
+  // uses the site's own icons once the scan has found them
+  const icon = data.files.find(f => f.path.endsWith('/' + mark[k][0]));
+  return `<span class="badge ${k}" title="${k}">${icon ? `<img src="${esc(icon.url)}" alt="${k}">` : mark[k][1]}</span>`;
+}
+let shown = [];
+function tile(f) {
+  const img = /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(f.path) && f.kind !== 'removed';
+  return `<button class="t" data-i="${shown.push(f) - 1}">${f.kind ? badge(f.kind) : ''}<span class="pv">${img ? `<img loading="lazy" src="${esc(f.url)}" alt="">` : esc(f.path.split('.').pop())}</span><b title="${esc(f.path)}">${esc(f.path.split('/').pop())}</b></button>`;
+}
+const block = (title, sub, list) => `<section><h2>${esc(title)}<small>${esc(sub)}</small></h2><hr><div class="grid">${list.map(tile).join('')}</div></section>`;
+function render() {
+  const q = $('#q').value.toLowerCase(), hit = f => f.path.toLowerCase().includes(q);
+  shown = [];
+  let html = '';
+  if (view === 1) {
+    for (const h of data.history) {
+      const l = h.changes.filter(hit), n = k => h.changes.filter(c => c.kind === k).length;
+      if (l.length) html += block(new Date(h.at).toLocaleString(), `${n('added')} added, ${n('removed')} removed, ${n('changed')} changed`, l);
+    }
+  } else {
+    const folders = {};
+    for (const f of data.files.filter(hit)) (folders[f.path.split('/').slice(0, -1).join('/') || 'root'] ||= []).push(f);
+    for (const [k, l] of Object.entries(folders).sort()) html += block(k, `${l.length} files`, l);
+  }
+  $('#out').innerHTML = html || '<p>Nothing to show yet. The first scan saves a starting point, and later scans list what differs.</p>';
+}
+async function load() {
+  data = await (await fetch('/api/state')).json();
+  if (data.error) return $('#status').textContent = data.error;
+  $('#status').textContent = data.at ? `${data.files.length} files, last scanned ${new Date(data.at).toLocaleString()}` : 'Not scanned yet';
+  render();
+}
+$('#out').onclick = e => {
+  const t = e.target.closest('.t'); if (!t) return;
+  const f = shown[t.dataset.i];
+  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(f.path)}</h3><a style="color:#8cf" target="_blank" href="${esc(f.url)}">Open file</a>` +
+    (f.add ? `<p class="added">${f.adds} added</p><pre>${esc(f.add.join('\n'))}</pre><p class="removed">${f.dels} removed</p><pre>${esc(f.del.join('\n'))}</pre>` : '');
+  $('#d').showModal();
+};
+for (const n of [1, 2]) $('#v' + n).onclick = () => { view = n; $('#v1').className = n === 1 ? 'on' : ''; $('#v2').className = n === 2 ? 'on' : ''; render(); };
+$('#q').oninput = render;
+$('#go').onclick = async () => {
+  $('#status').textContent = 'Scanning…';
+  const r = await fetch('/api/scan', { headers: { authorization: 'Bearer ' + $('#key').value } });
+  const j = await r.json().catch(() => ({ error: 'Scan timed out' }));
+  if (j.error) $('#status').textContent = j.error; else load();
+};
+load(); setInterval(load, 60000);
+</script></html>
