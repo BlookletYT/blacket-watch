@@ -28,10 +28,10 @@ export async function POST(req) {
   const { name, options = [] } = i.data;
   if (name === 'scan') { waitUntil(scanAndReport(i)); return Response.json({ type: 5 }); }
   if (name === 'changes') {
-    const last = await db('LINDEX', 'history', 0);
+    const last = await db('LINDEX', 'history2', 0);
     return reply(last ? changeCard(JSON.parse(last)) : card('Blacket update', 'No changes recorded yet.'));
   }
-  const snap = JSON.parse(await db('GET', 'snapshot') || 'null');
+  const snap = JSON.parse(await db('GET', 'snapshot2') || 'null');
   if (!snap) return reply(card('Blacket Watch', 'No scan yet. Run /scan first.'));
   const all = Object.entries(snap.files);
   if (name === 'file') {

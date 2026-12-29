@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blacket Watch</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Blacket Watch</title>
 <link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#2f2f2f;--pri:#1f1f1f;--sec:#3f3f3f;--ter:#0f0f0f;--mut:#a8a8a8;--head:DynaPuff,Quicksand,sans-serif;color-scheme:dark}
@@ -20,10 +20,13 @@ dialog{width:min(900px,95vw);background:var(--pri);color:#fff;border:0;border-ra
 pre{white-space:pre-wrap;background:var(--ter);padding:10px;border-radius:8px;font-size:12px}
 </style>
 <nav id="side"></nav><main><h1>Blacket Watch</h1><div id="status">Loading…</div>
+<div class="bar"><button id="s1" class="on">dev-build.blacket.org</button><button id="s2">dev.blacket.org</button></div>
 <div class="bar"><button id="v1" class="on">Changes</button><button id="v2">All files</button><input id="q" placeholder="Search files"><button id="go">Scan now</button></div>
 <div id="out"></div></main><dialog id="d"></dialog>
 <script>
-let data, view = 1;
+let data, view = 1, site = 1;
+// dev-build files are stored under its host name; the endpoint list covers both sites
+const here = f => f.path === 'api-endpoints.txt' || f.path.startsWith('dev-build.blacket.org/') === (site === 1);
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const mark = { added: ['success.png', '+'], removed: ['error.png', '−'], changed: ['warning.png', '!'] };
@@ -43,22 +46,22 @@ function media(path, url) {
 }
 function tile(f) {
   const img = IMG.test(f.path) && f.kind !== 'removed';
-  return `<button class="t" data-i="${shown.push(f) - 1}">${f.kind ? badge(f.kind) : ''}<span class="pv">${img ? `<img loading="lazy" src="${esc(f.url)}" alt="">` : esc(f.path.split('.').pop())}</span><b title="${esc(f.path)}">${esc(f.path.split('/').pop())}</b></button>`;
+  return `<button class="t" data-i="${shown.push(f) - 1}">${f.kind ? badge(f.kind) : ''}<span class="pv">${img ? `<img loading="lazy" src="${esc(f.url)}" alt="">` : esc(f.path.split('.').pop())}</span><b title="${esc(f.path)}">${esc(f.path.split('/').slice(/^(index|route)\./.test(f.path.split('/').pop()) ? -2 : -1).join('/'))}</b></button>`;
 }
 let sections = [];
 const block = (title, sub, list) => `<section id="s${sections.push([title, list.length]) - 1}"><h2>${esc(title)}<small>${esc(sub)}</small></h2><hr><div class="grid">${list.map(tile).join('')}</div></section>`;
 function render() {
-  const q = $('#q').value.toLowerCase(), hit = f => f.path.toLowerCase().includes(q);
+  const q = $('#q').value.toLowerCase(), hit = f => here(f) && f.path.toLowerCase().includes(q);
   shown = []; sections = [];
   let html = '';
   if (view === 1) {
     for (const h of data.history) {
-      const l = h.changes.filter(hit), n = k => h.changes.filter(c => c.kind === k).length;
+      const l = h.changes.filter(hit), n = k => h.changes.filter(c => here(c) && c.kind === k).length;
       if (l.length) html += block(new Date(h.at).toLocaleString(), `${n('added')} added, ${n('removed')} removed, ${n('changed')} changed`, l);
     }
   } else {
     const folders = {};
-    for (const f of data.files.filter(hit)) (folders[f.path.split('/').slice(0, -1).join('/') || 'root'] ||= []).push(f);
+    for (const f of data.files.filter(hit)) (folders[f.path.replace('dev-build.blacket.org/', '').split('/').slice(0, -1).join('/') || 'root'] ||= []).push(f);
     for (const [k, l] of Object.entries(folders).sort()) html += block(k, `${l.length} files`, l);
   }
   $('#side').innerHTML = sections.map(([t, n], i) => `<a href="#s${i}">${esc(t)}<small>${n}</small></a>`).join('');
@@ -105,6 +108,7 @@ $('#out').onclick = async e => {
 };
 for (const n of [1, 2]) $('#v' + n).onclick = () => { view = n; $('#v1').className = n === 1 ? 'on' : ''; $('#v2').className = n === 2 ? 'on' : ''; render(); };
 $('#q').oninput = render;
+for (const n of [1, 2]) $('#s' + n).onclick = () => { site = n; $('#s1').className = n === 1 ? 'on' : ''; $('#s2').className = n === 2 ? 'on' : ''; if (data) render(); };
 $('#go').onclick = async () => {
   if (location.protocol === 'file:') return load();
   $('#status').textContent = 'Scanning…';
