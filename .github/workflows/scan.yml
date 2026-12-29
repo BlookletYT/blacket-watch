@@ -1,10 +1,29 @@
 name: scan
 on:
   schedule:
-    - cron: '*/20 * * * *'   # 5 min: '*/5 * * * *'   1 hour: '0 * * * *'
+    - cron: '*/20 * * * *'
   workflow_dispatch:
+concurrency: scan
 jobs:
   scan:
     runs-on: ubuntu-latest
+    env:
+      SITE_URL: ${{ secrets.SITE_URL }}
     steps:
-      - run: curl -sS --max-time 90 "${{ secrets.SITE_URL }}/api/scan"
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: BlookletYT/blacket-watch-archive
+          token: ${{ secrets.ARCHIVE_TOKEN }}
+          path: archive
+      - name: Scan
+        run: |
+          curl -sS --max-time 310 "$SITE_URL/api/scan"
+      - name: Save versions
+        run: |
+          node scripts/archive.mjs archive
+          cd archive
+          git add -A
+          if git diff --cached --quiet; then echo "No changes, nothing saved"; exit 0; fi
+          git -c user.name=blacket-watch -c user.email=actions@users.noreply.github.com commit -m "Changes $(date -u '+%F %H:%M') UTC"
+          git push

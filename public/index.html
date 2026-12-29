@@ -3,7 +3,7 @@
 <style>
 :root{--bg:#2f2f2f;--pri:#1f1f1f;--sec:#3f3f3f;--ter:#0f0f0f;--mut:#a8a8a8;--head:DynaPuff,Quicksand,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:600 15px/1.45 Quicksand,sans-serif;min-height:100vh}body::before{content:'';position:fixed;z-index:-1;width:200vmax;height:200vmax;top:50%;left:50%;transform:translate(-50%,-50%) rotate(15deg);background:url(background.svg) -100px -100px/100px;filter:brightness(100);opacity:.05}body::after{content:'';position:fixed;inset:0;z-index:-1;background:linear-gradient(140deg,#0004,#0002)}
-main{max-width:1180px;margin:auto;padding:24px 16px 80px}
+main{margin-left:230px;padding:24px 16px 80px}nav{position:fixed;inset:0 auto 0 0;width:230px;overflow:auto;background:var(--pri);padding:14px 8px}nav a{display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;color:#fff;text-decoration:none;overflow-wrap:anywhere}nav a:hover{background:#ffffff1a}nav small{color:var(--mut)}dialog img,dialog video{max-width:100%;max-height:50vh;display:block;margin:10px 0}@media(max-width:700px){nav{display:none}main{margin:0}}
 h1,h2{font-family:var(--head);margin:0;text-shadow:0 4px 0 rgba(0,0,0,.4)}h1{font-size:40px}h2{font-size:clamp(34px,7vw,72px)}
 h2 small{font:700 14px Quicksand;color:var(--mut);margin-left:16px;text-shadow:none}
 .bar{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 24px}
@@ -19,7 +19,7 @@ section>hr{border:0;height:8px;border-radius:4px;background:#4a4a4a;margin:14px 
 dialog{width:min(900px,95vw);background:var(--pri);color:#fff;border:0;border-radius:8px;padding:20px;overflow-wrap:anywhere}dialog::backdrop{background:#000a}
 pre{white-space:pre-wrap;background:var(--ter);padding:10px;border-radius:8px;font-size:12px}
 </style>
-<main><h1>Blacket Watch</h1><div id="status">Loading…</div>
+<nav id="side"></nav><main><h1>Blacket Watch</h1><div id="status">Loading…</div>
 <div class="bar"><button id="v1" class="on">Changes</button><button id="v2">All files</button><input id="q" placeholder="Search files"><button id="go">Scan now</button></div>
 <div id="out"></div></main><dialog id="d"></dialog>
 <script>
@@ -33,14 +33,23 @@ function badge(k) {
   return `<span class="badge ${k}" title="${k}">${icon ? `<img src="${esc(icon.url)}" alt="${k}">` : mark[k][1]}</span>`;
 }
 let shown = [];
+const IMG = /\.(png|jpe?g|gif|webp|svg|ico)$/i, AUD = /\.(mp3|ogg|wav)$/i, VID = /\.(mp4|webm)$/i, FONT = /\.(woff2?|ttf|otf)$/i;
+function media(path, url) {
+  if (IMG.test(path)) return `<img src="${esc(url)}" alt="">`;
+  if (AUD.test(path)) return `<audio controls src="${esc(url)}"></audio>`;
+  if (VID.test(path)) return `<video controls src="${esc(url)}"></video>`;
+  if (FONT.test(path)) return `<style>@font-face{font-family:pv;src:url("${esc(url)}")}</style><p style="font:40px pv">Blacket Aa Bb 123</p>`;
+  return '';
+}
 function tile(f) {
-  const img = /\.(png|jpe?g|gif|webp|svg|ico)$/i.test(f.path) && f.kind !== 'removed';
+  const img = IMG.test(f.path) && f.kind !== 'removed';
   return `<button class="t" data-i="${shown.push(f) - 1}">${f.kind ? badge(f.kind) : ''}<span class="pv">${img ? `<img loading="lazy" src="${esc(f.url)}" alt="">` : esc(f.path.split('.').pop())}</span><b title="${esc(f.path)}">${esc(f.path.split('/').pop())}</b></button>`;
 }
-const block = (title, sub, list) => `<section><h2>${esc(title)}<small>${esc(sub)}</small></h2><hr><div class="grid">${list.map(tile).join('')}</div></section>`;
+let sections = [];
+const block = (title, sub, list) => `<section id="s${sections.push([title, list.length]) - 1}"><h2>${esc(title)}<small>${esc(sub)}</small></h2><hr><div class="grid">${list.map(tile).join('')}</div></section>`;
 function render() {
   const q = $('#q').value.toLowerCase(), hit = f => f.path.toLowerCase().includes(q);
-  shown = [];
+  shown = []; sections = [];
   let html = '';
   if (view === 1) {
     for (const h of data.history) {
@@ -52,6 +61,7 @@ function render() {
     for (const f of data.files.filter(hit)) (folders[f.path.split('/').slice(0, -1).join('/') || 'root'] ||= []).push(f);
     for (const [k, l] of Object.entries(folders).sort()) html += block(k, `${l.length} files`, l);
   }
+  $('#side').innerHTML = sections.map(([t, n], i) => `<a href="#s${i}">${esc(t)}<small>${n}</small></a>`).join('');
   $('#out').innerHTML = html || '<p>Nothing to show yet. The first scan saves a starting point, and later scans list what differs.</p>';
 }
 async function load() {
@@ -61,11 +71,36 @@ async function load() {
   $('#status').textContent = data.at ? `${data.files.length} files, last scanned ${new Date(data.at).toLocaleString()}` : 'Not scanned yet';
   render();
 }
-$('#out').onclick = e => {
+const pieces = s => s.split(/\n|(?<=[;{}])/).map(x => x.trim()).filter(Boolean);
+const minus = (a, b) => {
+  const n = new Map();
+  for (const l of pieces(b)) n.set(l, (n.get(l) || 0) + 1);
+  return pieces(a).filter(l => { const c = n.get(l); if (c) n.set(l, c - 1); return !c; }).slice(0, 300).join('\n');
+};
+const raw = p => `https://raw.githubusercontent.com/${data.archive}/main/${p.split('/').map(encodeURIComponent).join('/')}`;
+const text = async u => { const r = await fetch(u); return r.ok ? r.text() : ''; };
+$('#out').onclick = async e => {
   const t = e.target.closest('.t'); if (!t) return;
   const f = shown[t.dataset.i];
-  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(f.path)}</h3><a style="color:#8cf" target="_blank" href="${esc(f.url)}">Open file</a>` +
-    (f.add ? `<p class="added">${f.adds} added</p><pre>${esc(f.add.join('\n'))}</pre><p class="removed">${f.dels} removed</p><pre>${esc(f.del.join('\n'))}</pre>` : '');
+  const index = await fetch(raw('index.json'), { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  const versions = index[f.path] || [];
+  $('#d').innerHTML = `<form method="dialog"><button>Close</button></form><h3>${esc(f.path)}</h3>${media(f.path, f.url)}<a style="color:#8cf" target="_blank" href="${esc(f.url)}">Open file</a>` +
+    (f.add ? `<p class="added">${f.adds} added</p><pre>${esc(f.add.join('\n'))}</pre><p class="removed">${f.dels} removed</p><pre>${esc(f.del.join('\n'))}</pre>` : '') +
+    `<h4>Saved versions</h4><div class="bar">${versions.map((v, i) => v.removed ? `<span class="removed">Removed ${new Date(v.at).toLocaleString()}</span>` : `<button data-v="${i}">v${v.v}, ${new Date(v.at).toLocaleString()}</button>`).join('') || 'None saved yet.'}</div><div id="ver"></div>`;
+  $('#d').onclick = async ev => {
+    const b = ev.target.closest('[data-v]'); if (!b) return;
+    const i = +b.dataset.v, v = versions[i], url = raw(v.file);
+    let out = `<a style="color:#8cf" target="_blank" href="${esc(url)}">Open v${v.v}</a>` + media(f.path, url);
+    if (f.type === 'code') {
+      const now = await text(url), before = versions.slice(0, i).reverse().find(x => !x.removed);
+      if (before) {
+        const old = await text(raw(before.file));
+        out += `<p class="added">New since v${before.v}</p><pre>${esc(minus(now, old))}</pre><p class="removed">Gone since v${before.v}</p><pre>${esc(minus(old, now))}</pre>`;
+      }
+      out += `<p>Full file</p><pre>${esc(now.slice(0, 200000))}</pre>`;
+    }
+    $('#ver').innerHTML = out;
+  };
   $('#d').showModal();
 };
 for (const n of [1, 2]) $('#v' + n).onclick = () => { view = n; $('#v1').className = n === 1 ? 'on' : ''; $('#v2').className = n === 2 ? 'on' : ''; render(); };
