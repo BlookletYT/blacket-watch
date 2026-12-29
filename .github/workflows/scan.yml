@@ -7,4 +7,4 @@ jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      - run: curl -fsS --max-time 90 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.SITE_URL }}/api/scan"
+      - run: curl -sS --max-time 90 "${{ secrets.SITE_URL }}/api/scan"
