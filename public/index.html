@@ -2,7 +2,7 @@
 <link href="https://fonts.googleapis.com/css2?family=DynaPuff:wght@700&family=Quicksand:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#2f2f2f;--pri:#1f1f1f;--sec:#3f3f3f;--ter:#0f0f0f;--mut:#a8a8a8;--head:DynaPuff,Quicksand,sans-serif;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:600 15px/1.45 Quicksand,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:600 15px/1.45 Quicksand,sans-serif;min-height:100vh}body::before{content:'';position:fixed;inset:0;z-index:-1;background:#1f1f1f url(bg.png) center/cover}
 main{max-width:1180px;margin:auto;padding:24px 16px 80px}
 h1,h2{font-family:var(--head);margin:0;text-shadow:0 4px 0 rgba(0,0,0,.4)}h1{font-size:40px}h2{font-size:clamp(34px,7vw,72px)}
 h2 small{font:700 14px Quicksand;color:var(--mut);margin-left:16px;text-shadow:none}
@@ -55,6 +55,7 @@ function render() {
   $('#out').innerHTML = html || '<p>Nothing to show yet. The first scan saves a starting point, and later scans list what differs.</p>';
 }
 async function load() {
+  if (location.protocol === 'file:') return $('#status').textContent = 'This is only the page. Scanning works on your Vercel link, not from a file on your PC.';
   data = await (await fetch('/api/state')).json();
   if (data.error) return $('#status').textContent = data.error;
   $('#status').textContent = data.at ? `${data.files.length} files, last scanned ${new Date(data.at).toLocaleString()}` : 'Not scanned yet';
@@ -70,6 +71,7 @@ $('#out').onclick = e => {
 for (const n of [1, 2]) $('#v' + n).onclick = () => { view = n; $('#v1').className = n === 1 ? 'on' : ''; $('#v2').className = n === 2 ? 'on' : ''; render(); };
 $('#q').oninput = render;
 $('#go').onclick = async () => {
+  if (location.protocol === 'file:') return load();
   $('#status').textContent = 'Scanning…';
   const r = await fetch('/api/scan', { headers: { authorization: 'Bearer ' + $('#key').value } });
   const j = await r.json().catch(() => ({ error: 'Scan timed out' }));
